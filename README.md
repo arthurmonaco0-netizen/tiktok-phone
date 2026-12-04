@@ -67,7 +67,7 @@ Honest caveats: the end-prediction and classification samples are small; the lab
 Requirements: macOS 15+ with iPhone Mirroring paired, Apple Silicon, [uv](https://docs.astral.sh/uv/), Python 3.12.
 
 ```bash
-git clone https://github.com/<you>/tiktok-phone && cd tiktok-phone
+git clone https://github.com/arthurmonaco0-netizen/tiktok-phone && cd tiktok-phone
 uv sync
 uv run tiktok-phone models fetch     # MobileCLIP-S2 Core ML (~190 MB, Apple's HF repo)
 uv run tiktok-phone doctor
