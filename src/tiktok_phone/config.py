@@ -29,7 +29,7 @@ class Niche:
 class Policy:
     ads: str = "skip"            # skip | classify | watch
     live: str = "skip"
-    carousel: str = "classify"
+    carousel: str = "skip"       # photo posts/carousels have no duration
     unknown: str = "skip"        # what to do when the deadline passes undecided
     threshold: float = 0.55      # P(in niche) needed to watch
     decide_within_ms: int = 1500
@@ -52,6 +52,11 @@ class Engine:
     foundation_models: bool = False
     clip_variant: str = "s2"
     save_keyframes: bool = True
+    # human-like pacing: the decision stays instant, the swipe waits a sampled
+    # "look, think, act" time. Log-normal around the median, clipped to [min,max].
+    human_delay: bool = True
+    skip_ms: list = field(default_factory=lambda: [1600, 800, 2000])   # median, min, max since settle
+    end_ms: list = field(default_factory=lambda: [700, 300, 2000])     # after the real end
 
 
 @dataclass

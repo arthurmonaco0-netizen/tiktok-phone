@@ -21,3 +21,10 @@ def test_ad_and_live():
     c = NicheClassifier(prof())
     assert c.text_evidence(["Loja X", "Publicidade"]).ad
     assert c.decide(c.text_evidence(["LIVE agora", "Fulano"]), [], final=True).kind == "live"
+
+
+def test_photo_post_is_carousel():
+    from tiktok_phone.classify import PHOTO_RE
+    assert PHOTO_RE.search("meutreinador • Foto")
+    assert PHOTO_RE.search("someone · Photo")
+    assert not PHOTO_RE.search("Fotografia de treino")

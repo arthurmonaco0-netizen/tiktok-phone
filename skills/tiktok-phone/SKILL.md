@@ -22,6 +22,7 @@ Use `profiles/fitness.yaml` como modelo. Regras:
   com o que deve ser pulado (inclua genéricos: "an advertisement for a product",
   "a person dancing", "people talking at home").
 - `policy.threshold` 0.55 por padrão; suba para ser mais exigente.
+- Carrosséis/posts de foto são sempre pulados (`policy.carousel: skip`). O swipe espera um tempo humano (`engine.human_delay`, ~1,6 s para pular, ~0,7 s após o fim); desligue com `human_delay: false` só se o usuário pedir velocidade máxima.
 
 ## 3. Checar e iniciar
 ```bash

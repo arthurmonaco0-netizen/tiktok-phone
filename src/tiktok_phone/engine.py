@@ -11,7 +11,9 @@ its events.
 """
 from __future__ import annotations
 
+import math
 import os
+import random
 import queue
 import threading
 import time
@@ -191,7 +193,27 @@ class Engine:
             del self.lat["bar_ms"][:2500]
 
     # ================================================================ actions
-    def _swipe(self, reason: str):
+    def _human_ms(self, reason: str) -> float:
+        e = self.p.engine
+        if not e.human_delay or reason not in ("skip", "end", "loop", "cap"):
+            return 0.0
+        med, lo, hi = (e.skip_ms if reason == "skip" else e.end_ms)
+        x = min(hi, max(lo, med * math.exp(random.gauss(0.0, 0.35))))
+        if reason == "skip" and self.video is not None:
+            x -= now_ms() - self.video.t_settle      # time already spent looking
+        return max(0.0, x)
+
+    def _swipe(self, reason: str, immediate: bool = False):
+        if not immediate:
+            d = self._human_ms(reason)
+            if d > 0:
+                self.state = "HUMAN_WAIT"
+                self._pending = (now_ms() + d, reason)
+                self.bus.emit("human.delay", video=self.video.idx if self.video else None,
+                              reason=reason, delay_ms=round(d))
+                return None
+        if self.video is not None:
+            self.video.t_action = now_ms()
         if not self.swiper.is_armed():
             self.swiper.arm(force_activate=True)
         t = self.swiper.next()
@@ -368,9 +390,9 @@ class Engine:
                     self.bus.emit("gesture.verified", latency_ms=round(lat, 1),
                                   reason=self._gesture_reason)
                     if self._gesture_reason == "skip" and v and v.t_decision:
-                        self.lat["skip_to_motion"].append(t - v.t_decision)
+                        self.lat["skip_to_motion"].append(t - getattr(v, "t_action", v.t_decision))
                     if self._gesture_reason in ("end", "loop", "wrap", "full") and v and v.end:
-                        self.lat["end_to_motion"].append(t - v.end["t_detect"])
+                        self.lat["end_to_motion"].append(t - getattr(v, "t_action", v.end["t_detect"]))
                 self._last_motion = t
         elif kind == "decision":
             _, idx, d, t = item
@@ -440,6 +462,11 @@ class Engine:
     # ---------------------------------------------------------------- timers
     def _timers(self, now):
         v = self.video
+        if self.state == "HUMAN_WAIT":
+            t_fire, reason = self._pending
+            if now >= t_fire:
+                self._swipe(reason, immediate=True)
+            return
         if self.state == "SETTLING":
             t_g = self._gesture_t or 0
             if self._first_motion is None and now - t_g > 900:
@@ -454,7 +481,7 @@ class Engine:
                     return
                 self.bus.emit("gesture.failed", retry=self._retries)
                 self.swiper.arm(force_activate=True)
-                self._swipe(self._gesture_reason)
+                self._swipe(self._gesture_reason, immediate=True)
                 return
             if self._first_motion is not None and now - (self._last_motion or 0) > 90 \
                     and now - t_g > 200:

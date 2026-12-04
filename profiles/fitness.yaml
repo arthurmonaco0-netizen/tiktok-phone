@@ -31,7 +31,7 @@ niche:
       - a music video with lyrics
       - an advertisement for a product
       - people talking at home
-policy: {ads: skip, live: skip, carousel: classify, unknown: skip, threshold: 0.55,
+policy: {ads: skip, live: skip, carousel: skip, unknown: skip, threshold: 0.55,
          decide_within_ms: 1500, early_skip_confidence: 0.85}
 session: {duration_min: 30, max_watch_s: 180}
 engine: {gesture: trackpad, gesture_duration_ms: 64, lead_ms: 130, observe_ends: false,

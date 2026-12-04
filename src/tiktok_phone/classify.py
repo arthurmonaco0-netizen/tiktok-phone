@@ -29,6 +29,8 @@ AD_WORDS = ("publicidade", "patrocinado", "sponsored", "promoted", "anuncio",
             "conteudo pago", "paid partnership", "parceria paga", "promotional content")
 LIVE_WORDS = ("live agora", "toque para assistir", "tap to watch live", "assistir live")
 CAROUSEL_RE = re.compile(r"^\s*\d{1,2}\s*/\s*\d{1,2}\s*$")
+# photo posts show "creator • Foto" (pt) / "creator · Photo" (en) under the name
+PHOTO_RE = re.compile(r"[•·]\s*(foto|fotos|photo|photos)\s*$", re.I)
 
 
 def norm(s: str) -> str:
@@ -116,7 +118,7 @@ class NicheClassifier:
         ev.text = raw
         ev.ad = any(_has(t, w) for w in AD_WORDS)
         ev.live = any(_has(t, w) for w in LIVE_WORDS) or any(norm(l) == "live" for l in lines[1:])
-        ev.carousel = any(CAROUSEL_RE.match(l) for l in lines)
+        ev.carousel = any(CAROUSEL_RE.match(l) or PHOTO_RE.search(l) for l in lines)
         tags = set(re.findall(r"#([\w]+)", t))
         for sign, c in ((1, self.p.niche.include), (-1, self.p.niche.exclude)):
             for cr in c.creators:
