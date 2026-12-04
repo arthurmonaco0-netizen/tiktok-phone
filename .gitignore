@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+*.mlmodelc/
+*.mlpackage/
+.DS_Store
+bench/raw/
+*.npz

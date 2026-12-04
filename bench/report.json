@@ -1,0 +1,61 @@
+{
+  "videos": 127,
+  "watched": 24,
+  "skipped": 102,
+  "minutes": 35.5,
+  "end_methods": {
+    "bar:wrap": 5,
+    "bar:predicted": 3,
+    "cap:max_watch": 6,
+    "visual:loop": 6
+  },
+  "end_error_ms": [
+    0.0,
+    -695.9,
+    -147.5,
+    0.0,
+    581.8
+  ],
+  "classification": {
+    "n": 86,
+    "tp": 1,
+    "fp": 2,
+    "tn": 83,
+    "fn": 0,
+    "precision": 0.3333333333333333,
+    "recall": 1.0
+  },
+  "lag": [],
+  "latency": {
+    "frame_lag": {
+      "n": 10226,
+      "p50": 1.0,
+      "p95": 1.3
+    },
+    "bar_ms": {
+      "n": 9570,
+      "p50": 0.9,
+      "p95": 3.2
+    },
+    "classify": {
+      "n": 126,
+      "p50": 212.2,
+      "p95": 1514.6
+    },
+    "skip_to_motion": {
+      "n": 19,
+      "p50": 121.7,
+      "p95": 328.4
+    },
+    "end_to_motion": {
+      "n": 7,
+      "p50": 172.6,
+      "p95": 983.7
+    },
+    "gesture": {
+      "n": 122,
+      "p50": 124.3,
+      "p95": 247.4
+    }
+  }
+}

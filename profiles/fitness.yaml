@@ -1,0 +1,38 @@
+# Example profile: a fitness account.
+account: "@sua_conta"
+niche:
+  description: "Treino, academia, calistenia e flexões: conteúdo fitness para quem treina"
+  include:
+    topics: [treino de academia, musculação, calistenia, flexões, fitness, transformação física]
+    keywords: [treino, academia, musculação, flexão, flexões, calistenia, shape, hipertrofia,
+               exercício, exercícios, glúteo, abdômen, abdominal, cardio, push up, workout, gym,
+               personal, série, repetições, bíceps, peitoral, dieta, proteína]
+    hashtags: [gym, gymrat, treino, academia, fitness, calistenia, musculacao, workout, gymtok,
+               fitnessbrasil, hipertrofia, shape, bodybuilding, glowup]
+    creators: []
+    clip_prompts:
+      - a person working out at the gym
+      - a person doing push-ups
+      - a person lifting weights
+      - a fit muscular body showing physique
+      - a calisthenics workout
+      - a fitness transformation before and after
+  exclude:
+    topics: [dança, novela, futebol, humor, música, comida]
+    keywords: [novela, receita, dancinha, futebol, gol]
+    hashtags: [novela, receita, dance, futebol, humor, meme]
+    creators: []
+    clip_prompts:
+      - a person dancing
+      - a scene from a soap opera
+      - a soccer match
+      - food and cooking
+      - a funny meme video
+      - a music video with lyrics
+      - an advertisement for a product
+      - people talking at home
+policy: {ads: skip, live: skip, carousel: classify, unknown: skip, threshold: 0.55,
+         decide_within_ms: 1500, early_skip_confidence: 0.85}
+session: {duration_min: 30, max_watch_s: 180}
+engine: {gesture: trackpad, gesture_duration_ms: 64, lead_ms: 130, observe_ends: false,
+         visual_loop: true, foundation_models: false, clip_variant: s2, save_keyframes: true}

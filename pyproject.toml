@@ -1,0 +1,35 @@
+[project]
+name = "tiktok-phone"
+version = "0.1.0"
+description = "Low-latency autonomous TikTok navigation through macOS iPhone Mirroring, orchestrated by Claude Code"
+requires-python = ">=3.12"
+dependencies = [
+    "huggingface-hub>=2.5.0",
+    "numpy>=2.5.5",
+    "phone-harness>=0.3.3,<0.4",
+    "pillow>=13.0.0",
+    "pyobjc-framework-avfoundation>=13.1",
+    "pyobjc-framework-coreml>=13.1",
+    "pyobjc-framework-libdispatch>=13.1",
+    "pyobjc-framework-naturallanguage>=13.1",
+    "pyobjc-framework-quartz>=13.1",
+    "pyobjc-framework-screencapturekit>=13.1",
+    "pyobjc-framework-vision>=13.1",
+    "pyyaml>=6.0.4",
+    "tokenizers>=0.23.3",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[project.scripts]
+tiktok-phone = "tiktok_phone.cli:main"
+
+[project.optional-dependencies]
+fm = ["apple-fm-sdk>=0.2"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

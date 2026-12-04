@@ -1,0 +1,23 @@
+from tiktok_phone.classify import NicheClassifier
+from tiktok_phone.config import load_profile
+
+
+def prof():
+    return load_profile({"niche": {"include": {"keywords": ["treino"], "hashtags": ["gym"]},
+                                   "exclude": {"keywords": ["receita"]}}})
+
+
+def test_text_rules():
+    c = NicheClassifier(prof())
+    ev = c.text_evidence(["Meu treino de hoje", "#gym #fyp"])
+    assert ev.score > 2 and not ev.ad
+    d = c.decide(ev, [], final=True)
+    assert d.label == "watch"
+    ev = c.text_evidence(["Receita de bolo"])
+    assert c.decide(ev, [], final=True).label == "skip"
+
+
+def test_ad_and_live():
+    c = NicheClassifier(prof())
+    assert c.text_evidence(["Loja X", "Publicidade"]).ad
+    assert c.decide(c.text_evidence(["LIVE agora", "Fulano"]), [], final=True).kind == "live"
