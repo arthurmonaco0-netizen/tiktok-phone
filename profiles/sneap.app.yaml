@@ -1,0 +1,39 @@
+account: "@sneap.app"
+niche:
+  description: "Mulheres brasileiras mostrando e comentando looks, roupas, calçados, acessórios e beleza, com foco em achadinhos e 'de onde é essa peça'"
+  include:
+    topics: [look do dia, fit check, GRWM, arrume-se comigo, combinação de cores, guarda-roupa cápsula, inspiração de looks, provador, tendências, haul Shein, achadinhos Shopee, unboxing de roupa, maquiagem, skincare, cronograma capilar, resenha de produto]
+    keywords: [look, looks, lookinho, outfit, fit check, grwm, arrume-se comigo, provador, recebidos, haul, shein, shopee, achadinhos, achadinho, id da peça, cupom, blusa, saia, vestido, calça, tênis, sandália, bolsa, acessórios, maquiagem, skincare, cabelo, cronograma capilar, resenha, tendência, verão, guarda-roupa, cápsula, de onde é, me passa o id]
+    hashtags: [lookdodia, ootd, fitcheck, grwm, outfit, moda, modafeminina, shein, sheinhaul, recebidos, achadinhos, achadinhosshopee, shopee, provador, unboxing, maquiagem, skincare, cronogramacapilar, tendencias, lookinspiracao, pinterest]
+    creators: [Luana Alamini, Dani Benites, judmetrio, Virginia, Maria Maia, Nathalia Valente, Alissa Cassol, Achar Promo]
+    clip_prompts:
+      - a woman showing her outfit of the day to the camera
+      - a woman trying on clothes in a fitting room
+      - a woman unboxing a clothing haul from online shopping
+      - a woman getting ready with makeup in front of a mirror
+      - a woman talking to the camera about fashion and clothes
+      - a flat lay of clothes shoes and accessories
+      - a woman showing a hair care routine
+      - a woman reviewing skincare or makeup products
+  exclude:
+    topics: [meme, humor, motivacional, espiritualidade, tarô, receitas, maternidade, treino, negócios, vlog de rotina, LIVE, TikTok Shop]
+    keywords: [tarô, signo, receita, gestante, bebê, treino, academia, empreendedor, renda extra, motivação, deus, oração, meme]
+    hashtags: [taro, receita, maternidade, gestante, treino, humor, meme, fe, deus, empreendedorismo, tiktokshop]
+    creators: []
+    clip_prompts:
+      - a funny meme video
+      - a tarot card reading
+      - cooking food in a kitchen
+      - a mother with a baby
+      - a person working out at the gym
+      - a motivational speech or praying
+      - a business meeting or entrepreneur talking
+      - a person dancing
+      - an advertisement for a product
+      - a daily routine vlog without clothes
+policy: {ads: skip, live: skip, carousel: skip, unknown: skip, threshold: 0.55,
+         decide_within_ms: 1500, early_skip_confidence: 0.85, min_likes: 500}
+session: {duration_min: 45, max_watch_s: 900}
+engine: {gesture: trackpad, gesture_duration_ms: 64, lead_ms: 130, observe_ends: false,
+         visual_loop: true, foundation_models: false, clip_variant: s2, save_keyframes: true}
+likes: {enabled: true, min_likes: 2000, every: 5, jitter: 0.5, after_s: [2.5, 9.0]}

@@ -38,7 +38,7 @@ from .loopdetect import LoopDetector
 from .models import HOME, have_clip
 from .progress import BarReader, EndPredictor
 from .signals import vshift, mad
-from .vision import OCR, crop
+from .vision import OCR, Hung, crop
 
 SESSIONS = HOME / "sessions"
 
@@ -273,9 +273,16 @@ class Engine:
                 img = fr.img
                 n += 1
                 if v.likes is None or n % 2 == 0:
-                    self._read_likes(v)       # small crop, ~10 ms
+                    try:
+                        self._read_likes(v)       # small crop, ~10 ms
+                    except Hung:
+                        self._vision_hung(v, "ocr")
                 if n == 1 or n % 2 == 0:
-                    res = self.ocr(img)
+                    try:
+                        res = self.ocr(img)
+                    except Hung:
+                        res = []
+                        self._vision_hung(v, "ocr")
                     for o in res:
                         t = o["text"].strip()
                         # skip the fixed chrome: status bar + top tabs + tab bar
@@ -284,8 +291,12 @@ class Engine:
                         if t and t not in seen:
                             seen.add(t)
                             lines_all.append(t)
-                embs.append(self.clf.clip.embed_image(crop(img, L.video_box()))
-                            if self.clf.clip else None)
+                if self.clf.clip and not getattr(v, "_clip_off", False):
+                    try:
+                        embs.append(self.clf.clip.embed_image(crop(img, L.video_box())))
+                    except Hung:
+                        v._clip_off = True       # text-only for the rest of this video
+                        self._vision_hung(v, "clip")
                 embs = [e for e in embs if e is not None]
                 low = " ".join(lines_all).lower()
                 if n == 1 and any(w in low for w in self.PAUSE_WORDS):
@@ -312,6 +323,12 @@ class Engine:
             self.bus.emit("alert", kind="classifier_error", error=repr(e))
             self.q.put(("decision", v.idx, Decision("skip", 0.0, "error", [repr(e)], 0, None, 0),
                         now_ms()))
+
+    def _vision_hung(self, v: Video, which: str):
+        self.stats["vision_hangs"] = self.stats.get("vision_hangs", 0) + 1
+        self.bus.emit("alert", kind=f"{which}_hung", video=v.idx,
+                      total=self.stats["vision_hangs"],
+                      clip_hangs=getattr(self.clf.clip, "hangs", None))
 
     def _read_likes(self, v: Video):
         fr = self.rail.latest()
@@ -371,7 +388,11 @@ class Engine:
         fr = self.color.latest()
         if fr is None:
             return False
-        txt = " ".join(o["text"].lower() for o in self.ocr(fr.img))
+        try:
+            txt = " ".join(o["text"].lower() for o in self.ocr(fr.img))
+        except Hung:
+            self._vision_hung(v, "ocr")
+            return False
         if any(w in txt for w in self.PAUSE_WORDS):
             self.swiper.tap(0.42, 0.62)
             self.bus.emit("alert", kind="resumed_paused_video", video=v.idx)

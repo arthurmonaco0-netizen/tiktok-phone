@@ -50,8 +50,12 @@ class OCR:
         self.fast = fast
         self.languages = list(languages)
 
-    def __call__(self, img: np.ndarray, min_conf: float = 0.3) -> list[dict]:
-        """[{text, conf, box=(x0,y0,x1,y1) fractions of img, top-left origin}]"""
+    def __call__(self, img: np.ndarray, min_conf: float = 0.3, timeout_s: float = 2.5) -> list[dict]:
+        """[{text, conf, box=(x0,y0,x1,y1) fractions of img, top-left origin}]
+        Raises Hung if Vision does not answer in timeout_s."""
+        return call_with_timeout(lambda: self._run(img, min_conf), timeout_s)
+
+    def _run(self, img: np.ndarray, min_conf: float) -> list[dict]:
         cg = cgimage_from_bgra(img)
         req = Vision.VNRecognizeTextRequest.alloc().init()
         req.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelFast if self.fast
@@ -82,7 +86,34 @@ class OCR:
 
 
 # ---------------------------------------------------------------- MobileCLIP
-def _compile(path: Path):
+class Hung(TimeoutError):
+    """A Vision / Core ML call did not return in time (it is left running)."""
+
+
+def call_with_timeout(fn, timeout_s: float):
+    """Run fn() on a fresh daemon thread inside an autorelease pool. A call that
+    never returns is abandoned instead of blocking the caller (Vision/Core ML
+    were seen to hang forever on the Neural Engine after long sessions)."""
+    box = {}
+
+    def work():
+        try:
+            with objc.autorelease_pool():
+                box["v"] = fn()
+        except BaseException as e:  # noqa: BLE001
+            box["e"] = e
+
+    t = threading.Thread(target=work, daemon=True, name="vision-call")
+    t.start()
+    t.join(timeout_s)
+    if t.is_alive():
+        raise Hung(f"vision call did not return in {timeout_s:.1f}s")
+    if "e" in box:
+        raise box["e"]
+    return box["v"]
+
+
+def _compile(path: Path, units=None):
     url = NSURL.fileURLWithPath_(str(path))
     cache = path.with_suffix(".mlmodelc")
     if not cache.exists():
@@ -92,7 +123,7 @@ def _compile(path: Path):
         import shutil
         shutil.move(str(curl.path()), str(cache))
     cfg = CoreML.MLModelConfiguration.alloc().init()
-    cfg.setComputeUnits_(CoreML.MLComputeUnitsAll)
+    cfg.setComputeUnits_(CoreML.MLComputeUnitsAll if units is None else units)
     model, err = CoreML.MLModel.modelWithContentsOfURL_configuration_error_(
         NSURL.fileURLWithPath_(str(cache)), cfg, None)
     if model is None:
@@ -124,7 +155,9 @@ class MobileCLIP:
     """Image + text encoders. Embeddings are L2-normalized 1-D float32 arrays."""
 
     def __init__(self, image_pkg: Path, text_pkg: Path | None, tokenizer_json: Path | None):
-        self.image_model = _compile(Path(image_pkg))
+        self.image_pkg = Path(image_pkg)
+        self.hangs = 0
+        self.image_model = _compile(self.image_pkg)
         self.vn_model = Vision.VNCoreMLModel.modelForMLModel_error_(self.image_model, None)[0]
         desc = self.image_model.modelDescription()
         self.image_input = list(desc.inputDescriptionsByName().keys())[0]
@@ -137,19 +170,60 @@ class MobileCLIP:
             from tokenizers import Tokenizer
             self.tok = Tokenizer.from_file(str(tokenizer_json))
         self._lock = threading.Lock()
+        self.ready = True
 
-    def embed_image(self, img: np.ndarray) -> np.ndarray:
-        cg = cgimage_from_bgra(img)
-        req = Vision.VNCoreMLRequest.alloc().initWithModel_(self.vn_model)
-        req.setImageCropAndScaleOption_(Vision.VNImageCropAndScaleOptionCenterCrop)
-        handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cg, None)
-        with self._lock:
-            ok, err = handler.performRequests_error_([req], None)
-        if not ok:
-            raise RuntimeError(f"clip image failed: {err}")
-        res = req.results()[0]
-        v = _multiarray_to_numpy(res.featureValue().multiArrayValue()).reshape(-1)
-        return v / (np.linalg.norm(v) + 1e-8)
+    def embed_image(self, img: np.ndarray, timeout_s: float = 1.5) -> np.ndarray:
+        if not self.ready:
+            raise Hung("clip is being rebuilt after a hang")
+        vn, lock = self.vn_model, self._lock
+
+        def work():
+            cg = cgimage_from_bgra(img)
+            req = Vision.VNCoreMLRequest.alloc().initWithModel_(vn)
+            req.setImageCropAndScaleOption_(Vision.VNImageCropAndScaleOptionCenterCrop)
+            handler = Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(cg, None)
+            if not lock.acquire(timeout=timeout_s):
+                raise Hung("clip lock held by a hung call")
+            try:
+                ok, err = handler.performRequests_error_([req], None)
+            finally:
+                lock.release()
+            if not ok:
+                raise RuntimeError(f"clip image failed: {err}")
+            res = req.results()[0]
+            v = _multiarray_to_numpy(res.featureValue().multiArrayValue()).reshape(-1)
+            return v / (np.linalg.norm(v) + 1e-8)
+
+        try:
+            return call_with_timeout(work, timeout_s)
+        except Hung:
+            self._recover()
+            raise
+
+    def _recover(self):
+        """After a hang: build a fresh model + lock in the background, off the
+        Neural Engine, and warm it up; until then embed_image raises Hung fast."""
+        self.hangs += 1
+        if not self.ready:
+            return
+        self.ready = False
+
+        def rebuild():
+            try:
+                m = _compile(self.image_pkg, CoreML.MLComputeUnitsCPUAndGPU)
+                vn = Vision.VNCoreMLModel.modelForMLModel_error_(m, None)[0]
+                cg = cgimage_from_bgra(np.zeros((self.image_size[1], self.image_size[0], 4), np.uint8))
+                req = Vision.VNCoreMLRequest.alloc().initWithModel_(vn)
+                Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(
+                    cg, None).performRequests_error_([req], None)       # warm-up
+                self.image_model, self.vn_model = m, vn
+                self._lock = threading.Lock()
+            except Exception:
+                pass
+            finally:
+                self.ready = True
+
+        threading.Thread(target=rebuild, daemon=True, name="clip-rebuild").start()
 
     def tokenize(self, text: str, ctx: int = 77) -> np.ndarray:
         enc = self.tok.encode(text)
