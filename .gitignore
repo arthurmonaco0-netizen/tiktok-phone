@@ -6,3 +6,7 @@ __pycache__/
 .DS_Store
 bench/raw/
 *.npz
+
+# personal profiles stay local; only the example is published
+profiles/*.yaml
+!profiles/fitness.yaml
