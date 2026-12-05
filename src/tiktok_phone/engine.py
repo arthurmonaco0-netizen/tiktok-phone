@@ -142,7 +142,8 @@ class Engine:
                                                      fps=4, color=True, ring=8, source_rect=rr),
                                  name="rail").start()
         # models
-        self.ocr = OCR(fast=False)
+        from .ocrproc import OCRProcess
+        self.ocr = OCRProcess(fast=False)
         clip = None
         if have_clip(p.engine.clip_variant):
             from .vision import load_clip
@@ -328,6 +329,7 @@ class Engine:
         self.stats["vision_hangs"] = self.stats.get("vision_hangs", 0) + 1
         self.bus.emit("alert", kind=f"{which}_hung", video=v.idx,
                       total=self.stats["vision_hangs"],
+                      ocr_restarts=getattr(self.ocr, "restarts", None),
                       clip_hangs=getattr(self.clf.clip, "hangs", None))
 
     def _read_likes(self, v: Video):
@@ -451,6 +453,10 @@ class Engine:
                 (self.dir / "latency.json").write_text(_j.dumps(
                     {k: [round(float(x), 2) for x in v] for k, v in self.lat.items()}))
                 np.save(self.dir / "bar_trace.npy", np.array(self._trace, dtype=np.float64))
+            except Exception:
+                pass
+            try:
+                self.ocr.close()
             except Exception:
                 pass
             for s in ("tiny", "color", "bar", "rail"):
