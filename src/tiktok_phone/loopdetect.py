@@ -31,17 +31,66 @@ class LoopDetector:
         self.prev = None
         self.fired = False
         self.static = True
+        self.period_ms = None
+        # periodicity: thumbs sampled every `hist_ms`
+        self.hist_t: list[float] = []
+        self.hist: list[np.ndarray] = []
+        self._last_check = 0.0
 
     def _thumb(self, img):
         H, W = img.shape[:2]
         x0, y0, x1, y1 = self.box
         return thumb(img[int(H * y0):int(H * y1), int(W * x0):int(W * x1)], 16, 24)
 
+    HIST_MS = 66.0          # ~15 fps history
+    WIN = 10                # compare the last ~0.66 s
+    MIN_PERIOD_MS = 2000.0
+    MAX_PERIOD_MS = 90000.0
+
+    def _periodic(self, t_ms: float) -> bool:
+        """The last WIN frames match the frames exactly one period earlier far
+        better than at any other lag -> the video has looped at least once."""
+        n = len(self.hist)
+        if n < self.WIN + int(self.MIN_PERIOD_MS / self.HIST_MS) + 5:
+            return False
+        H = np.stack([h.ravel() for h in self.hist])          # (n, d)
+        cur = H[-self.WIN:]
+        lo = int(self.MIN_PERIOD_MS / self.HIST_MS)
+        hi = min(n - self.WIN, int(self.MAX_PERIOD_MS / self.HIST_MS))
+        if hi <= lo + 4:
+            return False
+        d = H.shape[1]
+        sims = cur @ H.T / d                                   # (WIN, n)
+        lags = np.arange(lo, hi + 1)
+        # mean distance between cur[i] (at index n-WIN+i) and frame lag earlier
+        idx = (n - self.WIN + np.arange(self.WIN))[:, None] - lags[None, :]
+        dist = 1.0 - sims[np.arange(self.WIN)[:, None], idx].mean(axis=0)
+        # the current window must itself be moving (not a still image)
+        motion = 1.0 - (cur[1:] * cur[:-1]).sum(1) / d
+        if float(np.median(dist)) < 0.05:
+            return False
+        k = int(np.argmin(dist))
+        best, base = float(dist[k]), float(np.median(dist))
+        if best < self.abs_thresh and best < 0.30 * base and float(motion.max()) > 0.002:
+            self.period_ms = float(lags[k] * self.HIST_MS)
+            return True
+        return False
+
     def update(self, img: np.ndarray, t_ms: float) -> bool:
         if self.fired:
             return False
         th = self._thumb(img)
         el = t_ms - self.t0
+        if not self.hist_t or t_ms - self.hist_t[-1] >= self.HIST_MS:
+            self.hist_t.append(t_ms)
+            self.hist.append(th)
+            if len(self.hist) > int(self.MAX_PERIOD_MS / self.HIST_MS) + self.WIN + 10:
+                del self.hist[0], self.hist_t[0]
+        if el > self.MIN_PERIOD_MS + 800 and t_ms - self._last_check > 250:
+            self._last_check = t_ms
+            if self._periodic(t_ms):
+                self.fired = True
+                return True
         prev = self.prev
         self.prev = th
         if el <= self.sig_ms:

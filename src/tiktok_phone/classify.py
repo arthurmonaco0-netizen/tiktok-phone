@@ -27,6 +27,9 @@ from .models import HOME
 
 AD_WORDS = ("publicidade", "patrocinado", "sponsored", "promoted", "anuncio",
             "conteudo pago", "paid partnership", "parceria paga", "promotional content")
+# community suggestion card inside For You ("Acessar a Comunidade", "Não tenho interesse")
+COMMUNITY_WORDS = ("acessar a comunid", "entrar na comunid", "join community", "join the community")
+COMMUNITY_HINTS = ("nao tenho interesse", "not interested", "mais em:")
 LIVE_WORDS = ("live agora", "toque para assistir", "tap to watch live", "assistir live")
 CAROUSEL_RE = re.compile(r"^\s*\d{1,2}\s*/\s*\d{1,2}\s*$")
 # photo posts show "creator • Foto" (pt) / "creator · Photo" (en) under the name
@@ -53,6 +56,7 @@ class TextEvidence:
     ad: bool = False
     live: bool = False
     carousel: bool = False
+    community: bool = False
     text: str = ""
 
 
@@ -118,6 +122,8 @@ class NicheClassifier:
         ev.text = raw
         ev.ad = any(_has(t, w) for w in AD_WORDS)
         ev.live = any(_has(t, w) for w in LIVE_WORDS) or any(norm(l) == "live" for l in lines[1:])
+        ev.community = any(w in t for w in COMMUNITY_WORDS) or (
+            _has(t, "comunidade") or _has(t, "community")) and any(_has(t, w) for w in COMMUNITY_HINTS)
         ev.carousel = any(CAROUSEL_RE.match(l) or PHOTO_RE.search(l) for l in lines)
         tags = set(re.findall(r"#([\w]+)", t))
         for sign, c in ((1, self.p.niche.include), (-1, self.p.niche.exclude)):
@@ -171,6 +177,8 @@ class NicheClassifier:
         if tev.ad and pol.ads != "classify":
             return Decision("watch" if pol.ads == "watch" else "skip", 0.0, "ad",
                             ["ad"], tev.score, None, len(embs))
+        if tev.community:
+            return Decision("skip", 0.0, "community", ["community"], tev.score, None, len(embs))
         if tev.carousel and pol.carousel in ("skip", "watch"):
             return Decision(pol.carousel, 0.5, "carousel", ["carousel"], tev.score, None, len(embs))
         vm, vreasons = self.visual_margin(embs)

@@ -32,7 +32,10 @@ niche:
       - an advertisement for a product
       - people talking at home
 policy: {ads: skip, live: skip, carousel: skip, unknown: skip, threshold: 0.55,
-         decide_within_ms: 1500, early_skip_confidence: 0.85}
+         decide_within_ms: 1500, early_skip_confidence: 0.85, min_likes: 500}
 session: {duration_min: 30, max_watch_s: 180}
 engine: {gesture: trackpad, gesture_duration_ms: 64, lead_ms: 130, observe_ends: false,
          visual_loop: true, foundation_models: false, clip_variant: s2, save_keyframes: true}
+# occasional likes: only in-niche videos with >= min_likes, about 1 in `every`
+# videos, spaced at random (every*(1±jitter)), liked 2.5-9 s into the watch
+likes: {enabled: true, min_likes: 5000, every: 15, jitter: 0.5, after_s: [2.5, 9.0]}

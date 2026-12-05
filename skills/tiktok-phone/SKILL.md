@@ -22,6 +22,8 @@ Use `profiles/fitness.yaml` como modelo. Regras:
   com o que deve ser pulado (inclua genéricos: "an advertisement for a product",
   "a person dancing", "people talking at home").
 - `policy.threshold` 0.55 por padrão; suba para ser mais exigente.
+- Vídeos com menos de 500 curtidas são pulados mesmo sendo do nicho (`policy.min_likes`; 0 desliga).
+- Curtidas: `likes` curte só vídeos do nicho com 5 mil+ curtidas, ~1 a cada 15 vídeos com intervalo aleatório (evento `video.liked`). Desligue com `likes: {enabled: false}`.
 - Carrosséis/posts de foto são sempre pulados (`policy.carousel: skip`). O swipe espera um tempo humano (`engine.human_delay`, ~1,6 s para pular, ~0,7 s após o fim); desligue com `human_delay: false` só se o usuário pedir velocidade máxima.
 
 ## 3. Checar e iniciar

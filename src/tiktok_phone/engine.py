@@ -33,6 +33,7 @@ from .config import Profile
 from .events import EventBus
 from .gestures import Swiper
 from .layout import calibrate, Layout
+from .likes import LikePlanner, rail_rect, rail_likes, RAIL_SCALE
 from .loopdetect import LoopDetector
 from .models import HOME, have_clip
 from .progress import BarReader, EndPredictor
@@ -57,6 +58,9 @@ class Video:
     last_head_change: float = 0.0
     ocr_text: str = ""
     resumed: bool = False
+    likes: int | None = None         # like count read from the right rail
+    like_reads: list = field(default_factory=list)
+    t_like: float | None = None      # scheduled like time (mono ms)
 
 
 class Engine:
@@ -79,7 +83,8 @@ class Engine:
         self.vcount = 0
         self.lock = threading.RLock()
         self.stats = {"videos": 0, "watched": 0, "skipped": 0, "ended": 0,
-                      "gesture_retries": 0, "gesture_failed": 0}
+                      "gesture_retries": 0, "gesture_failed": 0, "liked": 0}
+        self.liker = LikePlanner(self.p.likes)
         self._trace: list = []
         self.lat = {"classify": [], "skip_to_motion": [], "end_to_motion": [],
                     "gesture_motion": [], "frame_lag": [], "bar_ms": []}
@@ -129,6 +134,13 @@ class Engine:
                                                     max(int(rect[3] * BAR_SCALE) // 2 * 2, 8),
                                                     fps=60, ring=120, source_rect=rect),
                                 on_frame=self._on_bar, name="bar").start()
+        # like counter (heart + number in the right rail) at high resolution:
+        # at 1x the OCR drops digits ("1.738" -> "295")
+        rr = rail_rect(w)
+        self.rail = WindowStream(w["id"], StreamSpec(int(rr[2] * RAIL_SCALE) // 2 * 2,
+                                                     int(rr[3] * RAIL_SCALE) // 2 * 2,
+                                                     fps=4, color=True, ring=8, source_rect=rr),
+                                 name="rail").start()
         # models
         self.ocr = OCR(fast=False)
         clip = None
@@ -260,8 +272,11 @@ class Engine:
                     continue
                 img = fr.img
                 n += 1
+                if v.likes is None or n % 2 == 0:
+                    self._read_likes(v)       # small crop, ~10 ms
                 if n == 1 or n % 2 == 0:
-                    for o in self.ocr(img):
+                    res = self.ocr(img)
+                    for o in res:
                         t = o["text"].strip()
                         # skip the fixed chrome: status bar + top tabs + tab bar
                         if o["box"][1] < 0.16 or o["box"][1] > (L.nav_top - 2) / L.win_h:
@@ -281,6 +296,9 @@ class Engine:
                 tev = self.clf.text_evidence(lines_all)
                 final = now_ms() >= deadline
                 d = self.clf.decide(tev, embs, final)
+                if d is not None and d.label == "watch" and v.likes is None \
+                        and p.policy.min_likes and not final:
+                    d = None      # keep going until the like counter is read (or deadline)
                 if d is not None and final and self.fm is not None and d.kind == "niche" \
                         and abs(d.p - 0.5) < 0.15:
                     d = self.fm.refine(d, tev) or d
@@ -294,6 +312,55 @@ class Engine:
             self.bus.emit("alert", kind="classifier_error", error=repr(e))
             self.q.put(("decision", v.idx, Decision("skip", 0.0, "error", [repr(e)], 0, None, 0),
                         now_ms()))
+
+    def _read_likes(self, v: Video):
+        fr = self.rail.latest()
+        if fr is None or fr.display_ms < v.t_settle:
+            return
+        n = rail_likes(self.ocr(fr.img, min_conf=0.0))
+        if n is None:
+            # single digits and busy backgrounds: retry upscaled with a margin
+            big = np.repeat(np.repeat(fr.img, 2, 0), 2, 1)
+            big = np.pad(big, ((48, 48), (48, 48), (0, 0)))
+            big[..., 3] = 255
+            n = rail_likes(self.ocr(big, min_conf=0.0))
+        if not getattr(v, "_rail_saved", False) and self.p.engine.save_keyframes:
+            v._rail_saved = True
+            try:
+                from PIL import Image
+                Image.fromarray(np.ascontiguousarray(fr.img[..., [2, 1, 0]])).save(
+                    self.dir / "keyframes" / f"{v.idx:04d}_rail.png")
+            except Exception:
+                pass
+        if n is not None:
+            v.like_reads.append(n)
+            v.likes = max(set(v.like_reads), key=v.like_reads.count)
+
+    def _like(self, v: Video):
+        """Double-tap the video, then check the rail heart turned red."""
+        self.swiper.double_tap(0.45, 0.45)
+        self.liker.done(v.idx)
+        self.stats["liked"] += 1
+        threading.Thread(target=self._verify_like, args=(v,), daemon=True).start()
+
+    def _verify_like(self, v: Video):
+        time.sleep(0.8)
+        ok = None
+        fr = self.color.latest()
+        if fr is not None:
+            # the heart sits just above the like count in the right rail
+            h = crop(fr.img, (0.85, 0.50, 0.98, 0.575)).reshape(-1, 4).astype(int)
+            b, g, r = h[:, 0], h[:, 1], h[:, 2]
+            ok = bool(((r > 180) & (g < 110) & (b < 130)).mean() > 0.02)
+        self.bus.emit("video.liked", video=v.idx, likes=v.likes, verified=ok,
+                      watched_ms=round(now_ms() - v.t_settle))
+        if fr is not None and self.p.engine.save_keyframes:
+            try:
+                from PIL import Image
+                Image.fromarray(np.ascontiguousarray(fr.img[..., [2, 1, 0]])).save(
+                    self.dir / "keyframes" / f"{v.idx:04d}_like.jpg", quality=80)
+            except Exception:
+                pass
 
     PAUSE_WORDS = ("encontrar semelhantes", "pesquisar esta imagem", "find similar",
                    "search this image")
@@ -365,7 +432,7 @@ class Engine:
                 np.save(self.dir / "bar_trace.npy", np.array(self._trace, dtype=np.float64))
             except Exception:
                 pass
-            for s in ("tiny", "color", "bar"):
+            for s in ("tiny", "color", "bar", "rail"):
                 try:
                     getattr(self, s).stop()
                 except Exception:
@@ -398,19 +465,27 @@ class Engine:
             _, idx, d, t = item
             if v is None or v.idx != idx or self.state != "CLASSIFYING":
                 return
+            ml = self.p.policy.min_likes
+            if d.label == "watch" and ml and v.likes is not None and v.likes < ml:
+                d = Decision("skip", d.p, "low_likes", d.reasons + [f"likes<{ml}"],
+                             d.text_score, d.visual_margin, d.frames)
+            if d.kind != "timeout":
+                self._cls_timeouts = 0
             v.decision, v.t_decision = d, t
             lat = t - v.t_settle
             self.lat["classify"].append(lat)
             self.bus.emit("video.classified", video=idx, label=d.label, kind=d.kind,
                           p=round(d.p, 3), reasons=d.reasons, text_score=round(d.text_score, 2),
                           visual_margin=None if d.visual_margin is None else round(d.visual_margin, 3),
-                          frames=d.frames, latency_ms=round(lat, 1), text=v.ocr_text[:300])
+                          frames=d.frames, latency_ms=round(lat, 1), text=v.ocr_text[:300], likes=v.likes)
             if d.label == "skip":
                 self.stats["skipped"] += 1
                 self._swipe("skip")
             else:
                 self.stats["watched"] += 1
                 self.state = "WATCHING"
+                if self.liker.want(idx, True, v.likes):
+                    v.t_like = now_ms() + self.liker.delay_s() * 1000
                 if v.end is not None:          # it already ended while classifying
                     self._on_end(v.end)
         elif kind in ("end", "loop", "truth"):
@@ -490,12 +565,30 @@ class Engine:
             return
         if v is None:
             return
+        if self.state == "CLASSIFYING" and not getattr(v, "_timeout", False) \
+                and now - v.t_settle > self.p.policy.decide_within_ms + 3000:
+            # a Vision/Core ML call never returned: don't get stuck on this video
+            v._timeout = True
+            self._cls_timeouts = getattr(self, "_cls_timeouts", 0) + 1
+            self.bus.emit("alert", kind="classify_timeout", video=v.idx,
+                          consecutive=self._cls_timeouts)
+            pol = self.p.policy.unknown
+            self.q.put(("decision", v.idx,
+                        Decision(pol if pol in ("watch", "skip") else "skip", 0.0, "timeout",
+                                 ["classify_timeout"], 0, None, 0), now))
+            return
         if self.state == "WATCHING":
-            if now - v.t_settle > self.p.session.max_watch_s * 1000:
+            if v.t_like is not None and now >= v.t_like:
+                v.t_like = None
+                self._like(v)
+            nobar = v.head_seen < v.t_settle
+            cap_s = self.p.session.max_watch_nobar_s if nobar else self.p.session.max_watch_s
+            if now - v.t_settle > cap_s * 1000:
                 info = {"method": "cap", "kind": "max_watch", "eta_ms": 0.0, "duration_ms": None,
                         "t_detect": now, "t_end_est": now}
                 v.end = info
-                self.bus.emit("video.ended", video=v.idx, method="cap", kind="max_watch",
+                self.bus.emit("video.ended", video=v.idx, method="cap",
+                              kind="max_watch_nobar" if nobar else "max_watch",
                               eta_ms=0, duration_ms=None, watched_ms=round(now - v.t_settle))
                 self._swipe("cap")
                 return

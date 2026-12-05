@@ -38,9 +38,11 @@ def _post(ev):
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
 
 
-def _mouse(etype, x, y):
+def _mouse(etype, x, y, clicks: int = 1):
     ev = Quartz.CGEventCreateMouseEvent(
         None, etype, Quartz.CGPointMake(x, y), Quartz.kCGMouseButtonLeft)
+    if clicks != 1:
+        Quartz.CGEventSetIntegerValueField(ev, Quartz.kCGMouseEventClickState, clicks)
     _post(ev)
 
 
@@ -315,6 +317,24 @@ class Swiper:
         return t0
 
     # ------------------------------------------------------------ taps
+    def double_tap(self, fx: float, fy: float, gap_s: float = 0.09):
+        """Two quick taps (TikTok: like the video). Slightly jittered like a finger."""
+        import random
+        if self.win is None:
+            self.arm()
+        x = self.win["x"] + self.win["w"] * fx
+        y = self.win["y"] + self.win["h"] * fy
+        _mouse(Quartz.kCGEventMouseMoved, x, y)
+        for n in (1, 2):
+            dx, dy = random.uniform(-2, 2), random.uniform(-2, 2)
+            _mouse(Quartz.kCGEventLeftMouseDown, x + dx, y + dy, n)
+            time.sleep(random.uniform(0.035, 0.06))
+            _mouse(Quartz.kCGEventLeftMouseUp, x + dx, y + dy, n)
+            if n == 1:
+                time.sleep(gap_s * random.uniform(0.8, 1.2))
+        if self.anchor:
+            Quartz.CGWarpMouseCursorPosition(Quartz.CGPointMake(*self.anchor))
+
     def tap(self, fx: float, fy: float):
         """Tap at a fraction of the window (no re-activation)."""
         if self.win is None:

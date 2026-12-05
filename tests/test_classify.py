@@ -28,3 +28,14 @@ def test_photo_post_is_carousel():
     assert PHOTO_RE.search("meutreinador • Foto")
     assert PHOTO_RE.search("someone · Photo")
     assert not PHOTO_RE.search("Fotografia de treino")
+
+
+def test_community_card_is_skipped():
+    from tiktok_phone.classify import NicheClassifier
+    from tiktok_phone.config import load_profile
+    c = NicheClassifier(load_profile("profiles/fitness.yaml"), clip=None)
+    tev = c.text_evidence(["!: Comunidade", "Mais em: Treino fitness ›", "#gym #treino",
+                           "Não tenho interesse", "Acessar a Comunida..."])
+    assert tev.community
+    d = c.decide(tev, [], True)
+    assert d.label == "skip" and d.kind == "community"

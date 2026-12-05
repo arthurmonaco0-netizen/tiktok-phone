@@ -34,12 +34,14 @@ class Policy:
     threshold: float = 0.55      # P(in niche) needed to watch
     decide_within_ms: int = 1500
     early_skip_confidence: float = 0.85   # decide before the deadline if this sure
+    min_likes: int = 500         # skip even in-niche videos with fewer likes (0 = off; unread count = keep)
 
 
 @dataclass
 class Session:
     duration_min: float = 30.0
     max_watch_s: float = 180.0
+    max_watch_nobar_s: float = 60.0   # safety cap when no progress bar was ever seen
 
 
 @dataclass
@@ -60,12 +62,23 @@ class Engine:
 
 
 @dataclass
+class Likes:
+    """Occasional likes on popular in-niche videos (double-tap on the video)."""
+    enabled: bool = True
+    min_likes: int = 5000          # only videos with at least this many likes
+    every: float = 15              # about one like per this many videos
+    jitter: float = 0.5            # gap between likes is every*(1±jitter) videos
+    after_s: list = field(default_factory=lambda: [2.5, 9.0])  # when in the watch to like
+
+
+@dataclass
 class Profile:
     account: str = ""
     niche: Niche = field(default_factory=Niche)
     policy: Policy = field(default_factory=Policy)
     session: Session = field(default_factory=Session)
     engine: Engine = field(default_factory=Engine)
+    likes: Likes = field(default_factory=Likes)
 
     def to_dict(self):
         return asdict(self)
@@ -81,7 +94,7 @@ def _build(cls, data):
         v = data[name]
         t = f.type if isinstance(f.type, str) else getattr(f.type, "__name__", "")
         sub = {"Criteria": Criteria, "Niche": Niche, "Policy": Policy,
-               "Session": Session, "Engine": Engine}.get(t)
+               "Session": Session, "Engine": Engine, "Likes": Likes}.get(t)
         kw[name] = _build(sub, v) if sub else v
     unknown = set(data) - set(cls.__dataclass_fields__)
     if unknown:

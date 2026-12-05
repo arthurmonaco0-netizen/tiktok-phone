@@ -92,6 +92,10 @@ HTTP API (daemon, 127.0.0.1:8765): `POST /start {"profile", "duration_min", "obs
 
 See [profiles/fitness.yaml](profiles/fitness.yaml). `keywords`/`hashtags`/`creators` are matched in on-screen text; `clip_prompts` are short English scene descriptions for the visual model (include *and* exclude); `examples.include_dir` adds few-shot images. `policy` sets threshold, deadline and what to do with ads, LIVE, photo posts/carousels (skipped by default: they have no duration) and undecided videos.
 
+**Low-engagement filter** (`policy.min_likes`, default 500): in-niche videos whose like count (read from the right rail) is below this are skipped too (`kind: low_likes`); if the count can't be read the video is kept. `0` turns it off.
+
+**Occasional likes** (`likes`, on by default): only in-niche videos with at least `min_likes` (default 5 000, read from the right rail), about one every `every` videos (default 15) with a random gap of `every·(1±jitter)` videos, by double-tap 2.5–9 s into the watch. The rail heart is checked afterwards (`video.liked` event, `verified`).
+
 **Human pacing** (`engine.human_delay`, on by default): the decision is still instant, but the swipe waits a sampled "look, think, act" time — skips land 0.8–2 s after the video appears (median 1.6 s), ends 0.3–2 s after the real end (median 0.7 s). Tune `skip_ms` / `end_ms` as `[median, min, max]`, or set `human_delay: false` for raw speed. The latency benchmarks measure from the moment the swipe is released.
 
 ### With Claude Code
