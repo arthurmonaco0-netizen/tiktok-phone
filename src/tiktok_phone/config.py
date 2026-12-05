@@ -34,6 +34,7 @@ class Policy:
     threshold: float = 0.55      # P(in niche) needed to watch
     decide_within_ms: int = 1500
     early_skip_confidence: float = 0.85   # decide before the deadline if this sure
+    visual_only_threshold: float = 0.95   # P needed to watch when the text gives no niche signal
     min_likes: int = 500         # skip even in-niche videos with fewer likes (0 = off; unread count = keep)
 
 
@@ -65,6 +66,7 @@ class Engine:
 class Likes:
     """Occasional likes on popular in-niche videos (double-tap on the video)."""
     enabled: bool = True
+    visual_only_threshold: float = 0.95   # P needed to watch when the text gives no niche signal
     min_likes: int = 5000          # only videos with at least this many likes
     every: float = 15              # about one like per this many videos
     jitter: float = 0.5            # gap between likes is every*(1±jitter) videos

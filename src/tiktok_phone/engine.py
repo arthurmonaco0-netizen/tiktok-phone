@@ -505,7 +505,8 @@ class Engine:
             else:
                 self.stats["watched"] += 1
                 self.state = "WATCHING"
-                if self.liker.want(idx, True, v.likes):
+                # likes need niche evidence in the caption, not just the image
+                if d.text_score > 0 and self.liker.want(idx, True, v.likes):
                     v.t_like = now_ms() + self.liker.delay_s() * 1000
                 if v.end is not None:          # it already ended while classifying
                     self._on_end(v.end)

@@ -39,3 +39,23 @@ def test_community_card_is_skipped():
     assert tev.community
     d = c.decide(tev, [], True)
     assert d.label == "skip" and d.kind == "community"
+
+
+def test_visual_only_needs_stronger_evidence():
+    import numpy as np
+    from tiktok_phone.classify import NicheClassifier, TextEvidence
+    from tiktok_phone.config import load_profile
+    c = NicheClassifier(load_profile("profiles/fitness.yaml"), clip=None)
+    c.visual_margin = lambda embs: (0.73, ["clip:0.230/0.214"])      # p ~ 0.675
+    d = c.decide(TextEvidence(), [np.zeros(3)], True)
+    assert d.label == "skip" and "visual_only_weak" in d.reasons
+    c.visual_margin = lambda embs: (3.2, ["clip:strong"])           # p ~ 0.96
+    assert c.decide(TextEvidence(), [np.zeros(3)], True).label == "watch"
+
+
+def test_paid_partnership_is_not_an_ad():
+    from tiktok_phone.classify import NicheClassifier
+    from tiktok_phone.config import load_profile
+    c = NicheClassifier(load_profile("profiles/fitness.yaml"), clip=None)
+    assert not c.text_evidence(["PROVADOR SHEIN", "Parceria paga"]).ad
+    assert c.text_evidence(["Patrocinado", "Saiba mais"]).ad

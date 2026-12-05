@@ -25,8 +25,9 @@ import numpy as np
 from .config import Profile, Criteria
 from .models import HOME
 
-AD_WORDS = ("publicidade", "patrocinado", "sponsored", "promoted", "anuncio",
-            "conteudo pago", "paid partnership", "parceria paga", "promotional content")
+# TikTok's own ads. "Parceria paga" / "paid partnership" is a creator's sponsored
+# post (organic content, often in niche) and is classified like any video.
+AD_WORDS = ("publicidade", "patrocinado", "sponsored", "promoted", "anuncio")
 # community suggestion card inside For You ("Acessar a Comunidade", "Não tenho interesse")
 COMMUNITY_WORDS = ("acessar a comunid", "entrar na comunid", "join community", "join the community")
 COMMUNITY_HINTS = ("nao tenho interesse", "not interested", "mais em:")
@@ -193,5 +194,9 @@ class NicheClassifier:
             label = pol.unknown if pol.unknown in ("watch", "skip") else "skip"
         else:
             kind = "niche"
-            label = "watch" if p >= pol.threshold else "skip"
+            # no caption/hashtag/creator evidence at all: the image alone must be convincing
+            thr = pol.threshold if tev.score > 0 else max(pol.threshold, pol.visual_only_threshold)
+            label = "watch" if p >= thr else "skip"
+            if label == "skip" and tev.score <= 0 and p >= pol.threshold:
+                reasons = reasons + ["visual_only_weak"]
         return Decision(label, p, kind, reasons, tev.score, vm, len(embs))
